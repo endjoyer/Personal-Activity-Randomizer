@@ -1,43 +1,23 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import dbConnect from '../../../utils/dbConnect';
-import Section from '../../../models/Section';
-import { verifyJwt } from '../../../utils/auth';
+import Section from '@/models/Section';
+import { ApiError, authenticatedApi } from '@/utils/api';
+import { changeSectionList, nameFrom, objectId, publicSection } from '@/utils/sections';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  await dbConnect();
+export const config = { api: { bodyParser: { sizeLimit: '4kb' } } };
 
-  const userId = verifyJwt(req);
-  if (!userId) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
-
-  const { _id } = req.query;
-
-  if (req.method === 'PUT') {
-    const { name } = req.body;
-    const updatedSection = await Section.findOneAndUpdate(
-      { _id: _id, user: userId },
-      { name },
-      { new: true }
-    );
-    if (!updatedSection) {
-      return res.status(404).json({ message: 'Section not found' });
-    }
-    res.status(200).json(updatedSection);
-  } else if (req.method === 'DELETE') {
-    const deletedSection = await Section.findOneAndDelete({
-      _id: _id,
-      user: userId,
+export default authenticatedApi(['PUT', 'DELETE'], async (req, res, user) => {
+  const filter = { _id: objectId(req.query._id), user };
+  if (req.method === 'DELETE') {
+    await changeSectionList(user, async (session) => {
+      const result = await Section.deleteOne(filter, { session });
+      if (!result.deletedCount) throw new ApiError(404, 'Section not found');
     });
-    if (!deletedSection) {
-      return res.status(404).json({ message: 'Section not found' });
-    }
-    res.status(200).json({ message: 'Section deleted' });
-  } else {
-    res.setHeader('Allow', ['PUT', 'DELETE']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
+    return res.status(204).end();
   }
-}
+
+  const section = await Section.findOneAndUpdate(filter, {
+    $set: { name: nameFrom(req.body) },
+    $inc: { __v: 1 },
+  }, { returnDocument: 'after' });
+  if (!section) throw new ApiError(404, 'Section not found');
+  return res.status(200).json(publicSection(section));
+});

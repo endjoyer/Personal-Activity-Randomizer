@@ -1,24 +1,17 @@
-import mongoose, { Document, Model, Schema } from 'mongoose';
-import bcrypt from 'bcryptjs';
+import { Schema, model, models, type Model } from 'mongoose';
 
-export interface IUser extends Document {
+interface UserRecord {
   username: string;
   password: string;
+  sectionsRevision?: number;
+  authRevision?: number;
 }
 
-const UserSchema: Schema = new Schema({
+const schema = new Schema<UserRecord>({
   username: { type: String, required: true, unique: true },
-  password: { type: String, required: true },
+  password: { type: String, required: true, select: false },
+  sectionsRevision: Number,
+  authRevision: Number,
 });
 
-UserSchema.pre<IUser>('save', async function (next) {
-  if (!this.isModified('password')) return next();
-  const salt = await bcrypt.genSalt(8);
-  this.password = await bcrypt.hash(this.password, salt);
-  next();
-});
-
-const User: Model<IUser> =
-  mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
-
-export default User;
+export default (models.User as Model<UserRecord> | undefined) ?? model<UserRecord>('User', schema);

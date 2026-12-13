@@ -1,15 +1,7 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
+import { api } from '@/utils/api';
+import { endSession, sessionCookie } from '@/utils/auth';
 
-export default function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  if (req.method === 'POST') {
-    res.setHeader('Set-Cookie', 'token=; Max-Age=0; path=/;');
-    res.status(200).json({ message: 'Logged out successfully' });
-  } else {
-    res.setHeader('Allow', ['POST']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
-
+export default api(['POST'], async (req, res) => {
+  await endSession(res, req.cookies[sessionCookie]);
+  res.status(204).end();
+});

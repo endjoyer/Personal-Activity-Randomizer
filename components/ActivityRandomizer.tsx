@@ -14,7 +14,6 @@ import {
   updateAllActivitiesSectionName,
 } from '@/redux/sectionsSlice';
 import { loadState, saveState } from '@/utils/localStorageHelpers';
-import { Button } from '@nextui-org/button';
 
 const ActivityRandomizer = () => {
   const [randomActivity, setRandomActivity] = useState<string | null>(null);
@@ -92,17 +91,15 @@ const ActivityRandomizer = () => {
 
       let randomIndex;
       if (weightedRandom) {
-        const weightedList = availableActivities.flatMap((activity, index) =>
-          Array.from(
-            { length: availableActivities.length - index },
-            () => activity
-          )
-        );
-        randomIndex = Math.floor(Math.random() * weightedList.length);
-        const originalIndex = selectedActivities.indexOf(
-          weightedList[randomIndex]
-        );
-        setRandomActivity(weightedList[randomIndex].name);
+        const count = availableActivities.length;
+        let weight = Math.random() * count * (count + 1) / 2;
+        randomIndex = 0;
+        while (randomIndex < count - 1 && weight >= count - randomIndex) {
+          weight -= count - randomIndex;
+          randomIndex += 1;
+        }
+        const originalIndex = selectedActivities.indexOf(availableActivities[randomIndex]);
+        setRandomActivity(availableActivities[randomIndex].name);
         dispatch(addUsedActivity(originalIndex));
       } else {
         randomIndex = Math.floor(Math.random() * availableActivities.length);
@@ -143,9 +140,9 @@ const ActivityRandomizer = () => {
           </p>
         )}
       </div>
-      <Button
+      <button
         type="button"
-        className={`activity-form bg-gradient-to-tl from-pink-500 to-yellow-500 text-white shadow-lg py-2 text-white font-bold rounded transition-transform duration-300 transform focus:outline-none ${
+        className={`activity-form bg-gradient-to-tl from-pink-500 to-yellow-500 text-white shadow-lg px-4 py-2 font-bold rounded transition-transform duration-300 transform focus:outline-none ${
           isClicked ? 'scale-90' : ''
         } hover:opacity-90`}
         onClick={() => {
@@ -155,7 +152,7 @@ const ActivityRandomizer = () => {
         }}
       >
         {t('randomizer')}
-      </Button>
+      </button>
       <div className={styles.toggleWeightedRandom}>
         <label
           className="activity-form max-w-fit"

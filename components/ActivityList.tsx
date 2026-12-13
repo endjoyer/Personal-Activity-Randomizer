@@ -1,77 +1,44 @@
-import React, { useCallback } from 'react';
+import React, { useState } from 'react';
 import styles from './ActivityList.module.css';
 import { useTranslation } from 'react-i18next';
 import { useDispatch } from 'react-redux';
-import { addSectionWithActivities } from '../redux/sectionsSlice';
+import { addNewSection } from '../redux/sectionsSlice';
+import type { AppDispatch } from '../redux/store';
 import { sections } from '../utils/activitiesData';
-import axios from 'axios';
 
 const ActivityList = () => {
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
   const { t } = useTranslation();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const handleAddSection = useCallback(
-    async (sectionId: string) => {
-      const selectedSection = sections.find(
-        (section) => section._id === sectionId
-      );
-      if (selectedSection) {
-        try {
-          const response = await axios.post('/api/sections', {
-            name: selectedSection.name,
-          });
-          const newSectionId = response.data._id;
-          const updatedSection = await updateActivities(
-            newSectionId,
-            selectedSection.activities
-          );
-
-          dispatch(addSectionWithActivities(updatedSection));
-        } catch (error) {
-          console.error('Error adding section to user database', error);
-        }
-      }
-    },
-    [dispatch]
-  );
-
-  const updateActivities = async (sectionId: string, activities: any[]) => {
+  const handleAddSection = async (sectionId: string) => {
+    const section = sections.find((entry) => entry._id === sectionId);
+    if (!section || pending) return;
+    setPending(true);
+    setFailed(false);
     try {
-      const updateResponse = await fetch(
-        `/api/sections/${sectionId}/activities/bulkUpdate`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            activities: activities.map((activity) => ({
-              name: activity.name,
-            })),
-          }),
-        }
-      );
-
-      if (!updateResponse.ok) {
-        throw new Error('Failed to update activities');
-      }
-
-      return await updateResponse.json();
-    } catch (error) {
-      console.error('Error saving activities:', error);
-      throw error;
+      const { name, activities } = section;
+      await dispatch(addNewSection({ name, activities: activities.map(({ name }) => ({ name })) })).unwrap();
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
     }
   };
 
   return (
     <div className={styles.activityList}>
       <h2 className={styles.activityListTitle}>{t('collectionsActivities')}</h2>
+      {failed && <p role="alert">{t('activitySaveFailed')}</p>}
       <ul>
         {sections.map((section) => (
           <li key={section._id} className={styles.activityItem}>
             <div className={styles.activityTitleContainer}>
               <button
                 className={`${styles.addButton}`}
+                type="button"
+                disabled={pending}
                 onClick={() => handleAddSection(section._id)}
               ></button>
               <h3 className={styles.activityTitle}>{section.name}</h3>

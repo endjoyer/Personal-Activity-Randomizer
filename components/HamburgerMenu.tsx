@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Cookies from 'js-cookie';
+import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import SectionsList from './SectionsList';
 import LogoutButton from './LogoutButton';
@@ -8,7 +9,7 @@ import Contact from './Contact';
 import Popup from './Popup';
 import ActivityList from './ActivityList';
 
-const HamburgerMenu = () => {
+const HamburgerMenu = ({ username }: { username: string }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [isActivityListOpen, setIsActivityListOpen] = useState(false);
@@ -17,7 +18,8 @@ const HamburgerMenu = () => {
 
   const changeLanguage = (language: string) => {
     i18n.changeLanguage(language);
-    Cookies.set('i18next', language);
+    Cookies.set('i18next', language, { sameSite: 'lax', secure: location.protocol === 'https:' });
+    document.documentElement.lang = language;
   };
 
   const closeMenu = () => {
@@ -67,10 +69,11 @@ const HamburgerMenu = () => {
               />
             </span>
 
-            <p className={styles.username}>{Cookies.get('username')}</p>
+            <p className={styles.username}>{username}</p>
           </div>
           <div className={styles.contactButton}></div>
           <div className={styles.logoutButton}>
+            <Link href="/account/password" className="hover:underline">{t('changePassword')}</Link>
             <LogoutButton />
           </div>
           <div className={styles.collections}>

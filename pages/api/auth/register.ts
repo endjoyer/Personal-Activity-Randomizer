@@ -1,40 +1,27 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import dbConnect from '../../../utils/dbConnect';
-import User from '../../../models/User';
-import jwt from 'jsonwebtoken';
+import User from '@/models/User';
+import { api, ApiError } from '@/utils/api';
+import { attachSession, createSession, sessionCookie } from '@/utils/auth';
+import { credentials, isDuplicateKey, limitAuthAttempts } from '@/utils/authRequests';
+import dbConnect from '@/utils/dbConnect';
+import { hashPassword } from '@/utils/passwords';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
+export const config = { api: { bodyParser: { sizeLimit: '8kb' } } };
+
+export default api(['POST'], async (req, res) => {
+  const { username, password } = credentials(req, true);
   await dbConnect();
+  await limitAuthAttempts(req, res, 'register');
+  await User.init();
 
-  if (req.method === 'POST') {
-    try {
-      const existingUser = await User.findOne({ username: req.body.username });
-      if (existingUser) {
-        return res.status(400).json({ message: 'User already exists' });
-      }
+  const hashed = await hashPassword(password);
+  const token = await User.db.transaction(async (session) => {
+    const user = await new User({ username, password: hashed }).save({ session });
+    return createSession(user._id, req.cookies[sessionCookie], session);
+  }).catch((error: unknown) => {
+    if (isDuplicateKey(error)) throw new ApiError(409, 'Username already exists');
+    throw error;
+  });
 
-      const user = new User({
-        username: req.body.username,
-        password: req.body.password,
-      });
-
-      const newUser = await user.save();
-
-      const token = jwt.sign(
-        { userId: newUser._id },
-        process.env.JWT_SECRET as string,
-        { expiresIn: '2w' }
-      );
-
-      res.status(201).json({ token, userId: newUser._id });
-    } catch (error) {
-      res.status(500).json({ message: 'Internal server error' });
-    }
-  } else {
-    res.setHeader('Allow', ['POST']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+  attachSession(res, token);
+  res.status(201).json({ username });
+});

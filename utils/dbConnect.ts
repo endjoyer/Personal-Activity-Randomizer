@@ -1,25 +1,16 @@
 import mongoose from 'mongoose';
 
-interface Connection {
-  isConnected?: number;
+let connecting: Promise<typeof mongoose> | undefined;
+
+export default async function dbConnect() {
+  if (mongoose.connection.readyState === 1) return mongoose;
+
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error('MONGODB_URI is required');
+
+  connecting ??= mongoose.connect(uri, {
+    maxPoolSize: 10,
+    serverSelectionTimeoutMS: 8000,
+  }).finally(() => { connecting = undefined; });
+  return connecting;
 }
-
-const connection: Connection = {};
-
-async function dbConnect() {
-  if (connection.isConnected) {
-    return;
-  }
-
-  const MONGODB_URI = process.env.MONGODB_URI;
-
-  if (!MONGODB_URI) {
-    throw new Error('Please define the MONGODB_URI environment variable');
-  }
-
-  const db = await mongoose.connect(MONGODB_URI);
-
-  connection.isConnected = db.connections[0].readyState;
-}
-
-export default dbConnect;

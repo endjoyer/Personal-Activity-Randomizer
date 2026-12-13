@@ -7,13 +7,18 @@ import {
   addNewSection,
   addNewActivity,
   updateSection,
+  allActivitiesId,
+  type Section,
 } from '../redux/sectionsSlice';
+import { requestJson } from '@/utils/clientApi';
 import ActivityInput from './ActivityInput';
 import ActivityButton from './ActivityButton';
 
 const ActivityForm = () => {
   const [input, setInput] = useState('');
   const [isEditing, setIsEditing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
 
   const isBulkAdd = useSelector((state: RootState) => state.sections.isBulkAdd);
   const selectedSection = useSelector(
@@ -22,11 +27,6 @@ const ActivityForm = () => {
   const sections = useSelector((state: RootState) => state.sections.sections);
   const dispatch = useDispatch<AppDispatch>();
   const { t } = useTranslation();
-
-  const dispatchActivity = async (sectionId: string, activityName: string) => {
-    if (sectionId === 'all-activities') return;
-    await dispatch(addNewActivity({ sectionId, activityName })).unwrap();
-  };
 
   useEffect(() => {
     if (isBulkAdd) {
@@ -44,60 +44,32 @@ const ActivityForm = () => {
     }
   }, [isBulkAdd, selectedSection, sections]);
 
-  const handleSaveClick = async () => {
-    if (input.trim() !== '' && selectedSection) {
-      const activities = input
-        .split('\n')
-        .map((line) => line.replace(/^\s*\d*[-. ]?\s*/, '').trim())
-        .filter((line) => line.length > 0 && !line.match(/^[-. ]+$/));
-
-      try {
-        const response = await fetch(
-          `/api/sections/${selectedSection}/activities/bulkUpdate`,
-          {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              activities: activities.map((name) => ({ name })),
-            }),
-          }
+  const submit = async () => {
+    if (pending || selectedSection === allActivitiesId || (!isEditing && !input.trim())) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      if (selectedSection && isEditing) {
+        const activities = input.split('\n')
+          .map((line) => line.replace(/^\s*\d+\.\s+/, '').trim())
+          .filter(Boolean)
+          .map((name) => ({ name }));
+        const section = await requestJson<Section>(
+          `/api/sections/${selectedSection}/activities/bulkUpdate`, 'PUT', { activities }
         );
-
-        if (!response.ok) {
-          throw new Error('Failed to update activities');
-        }
-
-        const updatedSection = await response.json();
-
-        dispatch(updateSection(updatedSection));
-      } catch (error) {
-        console.error('Error saving activities:', error);
-      }
-    }
-  };
-
-  const handleAddClick = async () => {
-    if (input.trim() !== '') {
-      if (selectedSection) {
-        if (selectedSection === 'all-activities') return;
-        if (isBulkAdd) {
-          const activities = input
-            .split('\n')
-            .map((line) => line.replace(/^\s*\d*[-. ]?\s*/, '').trim())
-            .filter((line) => line.length > 0 && !line.match(/^[-. ]+$/));
-
-          for (const activity of activities) {
-            await dispatchActivity(selectedSection, activity);
-          }
-        } else {
-          await dispatchActivity(selectedSection, input);
-        }
+        dispatch(updateSection(section));
       } else {
-        dispatch(addNewSection(input));
+        if (selectedSection) {
+          await dispatch(addNewActivity({ sectionId: selectedSection, activityName: input })).unwrap();
+        } else {
+          await dispatch(addNewSection({ name: input })).unwrap();
+        }
+        setInput('');
       }
-      setInput('');
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
     }
   };
 
@@ -116,16 +88,17 @@ const ActivityForm = () => {
         <ActivityInput
           value={input}
           onChange={setInput}
-          onKeyPress={handleAddClick}
+          onKeyPress={submit}
           isBulkAdd={isBulkAdd}
           isEditing={isEditing}
         />
         <ActivityButton
-          isEditing={isEditing}
-          onClick={isEditing ? handleSaveClick : handleAddClick}
+          disabled={pending}
+          onClick={submit}
           label={isEditing ? t('save') : t('add')}
         />
       </div>
+      {failed && <p role="alert">{t('activitySaveFailed')}</p>}
     </div>
   );
 };

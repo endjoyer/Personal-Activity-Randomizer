@@ -1,46 +1,22 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import dbConnect from '../../../utils/dbConnect';
-import Section from '../../../models/Section';
-import { verifyJwt } from '../../../utils/auth';
+import Section from '@/models/Section';
+import { authenticatedApi, objectBody } from '@/utils/api';
+import { changeSectionList, publicSection, reordered } from '@/utils/sections';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  await dbConnect();
+export const config = { api: { bodyParser: { sizeLimit: '64kb' } } };
 
-  const userId = verifyJwt(req);
-  if (!userId) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
-
-  if (req.method === 'PUT') {
-    const { orderedSections } = req.body;
-    const sections = await Section.find({ user: userId });
-
-    const sectionsMap = sections.reduce((acc, section) => {
-      acc[section._id] = section;
-      return acc;
-    }, {});
-
-    // Обновляем порядок в базе данных
-    await Promise.all(
-      orderedSections.map((id: string, index: number) => {
-        const section = sectionsMap[id];
-        if (section) {
-          section.order = index;
-          return section.save();
-        }
-      })
-    );
-
-    const orderedSectionsData = orderedSections.map(
-      (id: string) => sectionsMap[id]
-    );
-
-    res.status(200).json({ sections: orderedSectionsData });
-  } else {
-    res.setHeader('Allow', ['PUT']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+export default authenticatedApi(['PUT'], async (req, res, user) => {
+  const { orderedSections } = objectBody(req.body);
+  const sections = await changeSectionList(user, async (session) => {
+    const owned = await Section.find({ user }).session(session).lean();
+    const ordered = reordered(owned, orderedSections);
+    const updates = ordered.flatMap((section, order) => section.order === order ? [] : [{
+      updateOne: {
+        filter: { _id: section._id, user },
+        update: { $set: { order }, $inc: { __v: 1 } },
+      },
+    }]);
+    if (updates.length) await Section.bulkWrite(updates, { session });
+    return ordered.map((section, order) => publicSection({ ...section, order }));
+  });
+  res.status(200).json({ sections });
+});

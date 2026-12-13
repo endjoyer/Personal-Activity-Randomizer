@@ -1,41 +1,23 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import dbConnect from '../../../../../utils/dbConnect';
-import Section from '../../../../../models/Section';
-import { verifyJwt } from '../../../../../utils/auth';
+import { Types } from 'mongoose';
+import { authenticatedApi, objectBody } from '@/utils/api';
+import { activityNames, ownedSection, publicSection } from '@/utils/sections';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  await dbConnect();
+export const config = { api: { bodyParser: { sizeLimit: '128kb' } } };
 
-  const userId = verifyJwt(req);
-  if (!userId) {
-    return res.status(401).json({ message: 'Unauthorized' });
+export default authenticatedApi(['PUT'], async (req, res, user) => {
+  const names = activityNames(objectBody(req.body).activities);
+  const section = await ownedSection(req.query._id, user);
+
+  const existing = new Map<string, Types.ObjectId[]>();
+  for (const { _id, name } of section.activities) {
+    const ids = existing.get(name) ?? [];
+    ids.push(_id);
+    existing.set(name, ids);
   }
-
-  const { _id } = req.query;
-
-  if (req.method === 'PUT') {
-    try {
-      const { activities } = req.body;
-
-      const section = await Section.findById(_id);
-      if (!section) {
-        return res.status(404).json({ message: 'Section not found' });
-      }
-
-      section.activities = activities;
-      await section.save();
-
-      const updatedSection = await Section.findById(_id);
-      res.status(200).json(updatedSection);
-    } catch (error) {
-      console.error('Error updating activities:', error);
-      res.status(500).json({ message: 'Server error' });
-    }
-  } else {
-    res.setHeader('Allow', ['PUT']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+  section.activities = names.map(({ name }) => ({
+    _id: existing.get(name)?.shift() ?? new Types.ObjectId(),
+    name,
+  }));
+  await section.save();
+  res.status(200).json(publicSection(section));
+});

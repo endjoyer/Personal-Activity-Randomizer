@@ -1,27 +1,30 @@
-import React from 'react';
-import { useDispatch } from 'react-redux';
-import { logout } from '../redux/authSlice';
-import Cookies from 'js-cookie';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { requestJson } from '@/utils/clientApi';
 
-const LogoutButton = () => {
-  const router = useRouter();
-  const dispatch = useDispatch();
+export default function LogoutButton() {
   const { t } = useTranslation();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const handleLogout = () => {
-    Cookies.remove('token');
-    Cookies.remove('username');
-    dispatch(logout());
-    router.push('/login');
-  };
+  async function logout() {
+    setPending(true);
+    setFailed(false);
+    try {
+      await requestJson('/api/auth/logout', 'POST');
+      window.location.replace('/login');
+    } catch {
+      setPending(false);
+      setFailed(true);
+    }
+  }
 
   return (
-    <button className="ml-3" onClick={handleLogout}>
-      {t('logout')}
-    </button>
+    <div>
+      <button className="ml-3" type="button" disabled={pending} onClick={logout}>
+        {t('logout')}
+      </button>
+      {failed && <p role="alert">{t('authRequestFailed')}</p>}
+    </div>
   );
-};
-
-export default LogoutButton;
+}

@@ -1,9 +1,8 @@
 import { configureStore } from '@reduxjs/toolkit';
-import rootReducer from './reducers';
+import sections from './sectionsSlice';
 
-export const store = configureStore({
-  reducer: rootReducer,
-});
+export const makeStore = () => configureStore({ reducer: { sections } });
 
-export type RootState = ReturnType<typeof store.getState>;
-export type AppDispatch = typeof store.dispatch;
+type AppStore = ReturnType<typeof makeStore>;
+export type RootState = ReturnType<AppStore['getState']>;
+export type AppDispatch = AppStore['dispatch'];
