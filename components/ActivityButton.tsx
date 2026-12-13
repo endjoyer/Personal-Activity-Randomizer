@@ -1,21 +1,21 @@
 import React from 'react';
-import { Button } from '@nextui-org/button';
 
 interface ActivityButtonProps {
-  isEditing: boolean;
+  disabled?: boolean;
   onClick: () => void;
   label: string;
 }
 
-const ActivityButton: React.FC<ActivityButtonProps> = ({ onClick, label }) => {
+const ActivityButton: React.FC<ActivityButtonProps> = ({ onClick, label, disabled }) => {
   return (
-    <Button
+    <button
       className={`bg-gradient-to-tr from-green-500 to-blue-400 text-white shadow-lg hover:opacity-90 min-w-28 text-white font-bold py-2 px-4 rounded transition-transform duration-300 focus:outline-none`}
       type="button"
+      disabled={disabled}
       onClick={onClick}
     >
       {label}
-    </Button>
+    </button>
   );
 };
 

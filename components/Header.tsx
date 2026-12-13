@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import Cookies from 'js-cookie';
 import LogoutButton from './LogoutButton';
 import Lang from './Lang';
 import Image from 'next/image';
+import Link from 'next/link';
 import parIcon from '../public/images/par-icon.png';
 import Contact from './Contact';
 import Popup from './Popup';
 import ActivityList from './ActivityList';
 import { useTranslation } from 'react-i18next';
 
-const Header = ({ isAuthPage }: { isAuthPage?: boolean }) => {
+const Header = ({ isAuthPage, username }: { isAuthPage?: boolean; username?: string }) => {
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [isActivityListOpen, setIsActivityListOpen] = useState(false);
 
@@ -30,7 +30,7 @@ const Header = ({ isAuthPage }: { isAuthPage?: boolean }) => {
         <h1>Personal Activity Randomizer</h1>
       </div>
       <p className="absolute left-1/2 transform -translate-x-1/2">
-        {Cookies.get('username')}
+        {username}
       </p>
       <div className="flex gap-4">
         <Contact
@@ -51,7 +51,12 @@ const Header = ({ isAuthPage }: { isAuthPage?: boolean }) => {
             </Popup>
           </>
         )}
-        {Cookies.get('token') && <LogoutButton />}
+        {username && (
+          <>
+            <Link href="/account/password" className="hover:underline">{t('changePassword')}</Link>
+            <LogoutButton />
+          </>
+        )}
       </div>
     </header>
   );

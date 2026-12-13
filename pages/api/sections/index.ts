@@ -1,35 +1,26 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import dbConnect from '../../../utils/dbConnect';
-import Section from '../../../models/Section';
-import { verifyJwt } from '../../../utils/auth';
+import Section from '@/models/Section';
+import { ApiError, authenticatedApi, objectBody } from '@/utils/api';
+import { activityNames, changeSectionList, nameFrom, publicSection, sectionLimit } from '@/utils/sections';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  await dbConnect();
+export const config = { api: { bodyParser: { sizeLimit: '128kb' } } };
 
-  const userId = verifyJwt(req);
-  if (!userId) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
-
+export default authenticatedApi(['GET', 'POST'], async (req, res, user) => {
   if (req.method === 'GET') {
-    const sections = await Section.find({ user: userId }).sort({ order: 1 });
-    res.status(200).json(sections);
-  } else if (req.method === 'POST') {
-    const { name } = req.body;
-    const sectionCount = await Section.countDocuments({ user: userId });
-    const newSection = new Section({
-      user: userId,
-      name,
-      activities: [],
-      order: sectionCount,
-    });
-    const savedSection = await newSection.save();
-    res.status(201).json(savedSection);
-  } else {
-    res.setHeader('Allow', ['GET', 'POST']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
+    const sections = await Section.find({ user }).sort({ order: 1, _id: 1 }).lean();
+    return res.status(200).json(sections.map(publicSection));
   }
-}
+
+  const name = nameFrom(req.body);
+  const { activities } = objectBody(req.body);
+  const initialActivities = activities === undefined ? [] : activityNames(activities);
+  const section = await changeSectionList(user, async (session) => {
+    const count = await Section.countDocuments({ user }).session(session);
+    if (count >= sectionLimit) throw new ApiError(409, 'Section limit reached');
+
+    const last = await Section.findOne({ user }).sort({ order: -1 }).session(session).select('order').lean();
+    return new Section({
+      user, name, activities: initialActivities, order: last ? last.order + 1 : 0,
+    }).save({ session });
+  });
+  return res.status(201).json(publicSection(section));
+});

@@ -1,6 +1,7 @@
 import './styles/globals.css';
 import type { Metadata } from 'next';
 import { Varela } from 'next/font/google';
+import { cookies, headers } from 'next/headers';
 import ReduxProvider from '@/app/ReduxProvider';
 
 const varela = Varela({ subsets: ['latin'], weight: ['400'] });
@@ -47,13 +48,19 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://personal-activity-randomizer.vercel.app/'),
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers()]);
+  const preferred = cookieStore.get('i18next')?.value;
+  const language = preferred === 'en' || preferred === 'ru'
+    ? preferred
+    : /^ru(?:[-,;]|$)/i.test(requestHeaders.get('accept-language') ?? '') ? 'ru' : 'en';
+
   return (
-    <html lang="en">
+    <html lang={language}>
       <head>
         <meta
           name="google-site-verification"
@@ -61,7 +68,7 @@ export default function RootLayout({
         />
       </head>
       <body className={varela.className}>
-        <ReduxProvider>{children}</ReduxProvider>
+        <ReduxProvider language={language}>{children}</ReduxProvider>
       </body>
     </html>
   );

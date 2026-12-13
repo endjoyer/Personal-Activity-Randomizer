@@ -1,37 +1,16 @@
-import i18n from 'i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
-import { initReactI18next } from 'react-i18next';
-import Backend from 'i18next-http-backend';
+import { createInstance } from 'i18next';
+import en from './locales/en/translation.json';
+import ru from './locales/ru/translation.json';
 
-const resources = {
-  en: {
-    translation: require('./locales/en/translation.json'),
-  },
-  ru: {
-    translation: require('./locales/ru/translation.json'),
-  },
-};
-
-i18n
-  .use(Backend)
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    backend: {
-      loadPath: './locales/{{lng}}/{{ns}}.json',
-    },
-    detection: {
-      order: ['cookie', 'navigator'],
-      caches: ['cookie'],
-      lookupCookie: 'i18next',
-      cookieMinutes: 14 * 24 * 60,
-    },
-    resources,
+export function createTranslations(language: 'en' | 'ru') {
+  const i18n = createInstance();
+  void i18n.init({
+    resources: { en: { translation: en }, ru: { translation: ru } },
+    lng: language,
     fallbackLng: 'en',
-    debug: false,
-    interpolation: {
-      escapeValue: false,
-    },
+    supportedLngs: ['en', 'ru'],
+    initAsync: false,
+    interpolation: { escapeValue: false },
   });
-
-export default i18n;
+  return i18n;
+}

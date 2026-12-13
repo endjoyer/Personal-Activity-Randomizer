@@ -6,7 +6,8 @@ const Lang = () => {
 
   const changeLanguage = (language: string) => {
     i18n.changeLanguage(language);
-    Cookies.set('i18next', language);
+    Cookies.set('i18next', language, { sameSite: 'lax', secure: location.protocol === 'https:' });
+    document.documentElement.lang = language;
   };
 
   const currentLanguage = i18n.language;

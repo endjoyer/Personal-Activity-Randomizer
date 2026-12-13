@@ -34,7 +34,7 @@ Everyone has faced this scenario: You've just completed a challenging task, and 
 
 ## ✨ Features <a name="features"></a>
 
-- **User Account System**: Secure signup/login with JWT authentication
+- **User Account System**: Sign-up, password changes, and revocable server-side sessions
 - **Customizable Sections**: Create, edit, and organize your own activity categories
 - **Activity Management**: Add, edit, delete, and reorder activities within sections
 - **Smart Randomization**: Weighted random option gives higher chances to newer activities
@@ -60,26 +60,18 @@ Currently, the app is still under development. Some planned features aren't impl
 ### Additional Libraries and Tools:
 
 - **@hello-pangea/dnd**: Drag and drop functionality (fork of react-beautiful-dnd)
-- **axios**: Promise-based HTTP client
-- **bcryptjs**: Password hashing library
+- **bcryptjs**: Verifies legacy password hashes before they are upgraded to scrypt
 - **i18next**: Internationalization framework
-- **jose**: JavaScript implementation of JSON Object Signing and Encryption
-- **js-cookie**: Cookie handling JavaScript API
-- **jsonwebtoken**: Implementation of JSON Web Tokens
+- **js-cookie**: Stores the interface language preference
 - **mongoose**: MongoDB object modeling tool
-- **NextUI**: UI component library for React
-- **nookies**: Cookie parsing and setting
-- **react-beautiful-dnd**: Accessible drag and drop for lists
 - **react-i18next**: React bindings for i18next
-- **uuid**: For generating unique identifiers
 
 ## 📁 Project Structure <a name="structure"></a>
 
 ```
 
-├── app/ # Next.js 13 App Router files
-│ ├── [locale]/ # Locale-specific routes
-│ ├── api/ # API endpoints
+├── app/ # Next.js App Router files
+│ ├── account/password/ # Password change
 │ ├── login/ # Login page
 │ ├── register/ # Registration page
 │ ├── styles/ # Global styles
@@ -92,16 +84,14 @@ Currently, the app is still under development. Some planned features aren't impl
 │ ├── ActivityRandomizer.tsx # Randomizer component
 │ ├── Header.tsx # Page header
 │ ├── Loader.tsx # Loading indicator
-│ ├── SectionsList.tsx # List of sections
-│ └── withAuth.tsx # Authentication HOC
+│ └── SectionsList.tsx # List of sections
 ├── models/ # Mongoose data models
-│ ├── Activity.ts # Activity schema
-│ ├── Section.ts # Section schema
+│ ├── Section.ts # Sections and embedded activities
 │ └── User.ts # User schema
+├── pages/api/ # Authentication and section endpoints
 ├── public/ # Static files
 │ └── images/ # Image assets
 ├── redux/ # Redux state management
-│ ├── authSlice.ts # Authentication state
 │ ├── sectionsSlice.ts # Sections and activities state
 │ └── store.ts # Redux store configuration
 ├── utils/ # Utility functions
@@ -116,9 +106,8 @@ Currently, the app is still under development. Some planned features aren't impl
 
 ### Prerequisites
 
-- Node.js (v14 or later)
-- npm or yarn
-- MongoDB database
+- Node.js 24 and npm
+- MongoDB Atlas or a MongoDB replica set with a database user that can read and write the app database
 
 ### Installation
 
@@ -132,15 +121,14 @@ Currently, the app is still under development. Some planned features aren't impl
 2. Install dependencies:
 
 ```sh
-   npm install
+   npm ci
 ```
 
 3. Set up environment variables:
-   Create a `.env.local` file in the root directory with your MongoDB connection string and JWT secret:
+   Set the MongoDB connection string in `.env.local`.
 
 ```sh
     MONGODB_URI=your_mongodb_connection_string
-    JWT_SECRET=your_jwt_secret
 ```
 
 4. Start the development server:
@@ -153,10 +141,8 @@ Currently, the app is still under development. Some planned features aren't impl
 
 ### Commands
 
-# install dependencies
-
 ```sh
-$ npm install
+$ npm ci
 
 # run development server at localhost:3000
 $ npm run dev
@@ -165,9 +151,19 @@ $ npm run dev
 $ npm run build
 $ npm run start
 
-# run linter
-$ npm run lint
+# check types
+$ npm run typecheck
 ```
+
+### Security tests
+
+Run `npm run build` and `npm run test:security` with a local MongoDB replica set.
+Set `SECURITY_TEST_MONGODB_URI` if it uses an address other than `127.0.0.1:27017`.
+The tests create and clean up their own local database.
+
+Existing credentials continue to work after upgrading from JWT sessions. Users
+sign in again once. New passwords and upgraded legacy hashes use scrypt, and
+changing a password revokes the account's previous sessions.
 
 ## 🌐 Internationalization <a name="internationalization"></a>
 

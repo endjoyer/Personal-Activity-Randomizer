@@ -23,7 +23,9 @@ import {
   updateActivityOrder,
   setBulkAdd,
   updateSectionOrder,
+  allActivitiesId,
 } from '../redux/sectionsSlice';
+import { loadState, saveState } from '@/utils/localStorageHelpers';
 import RenamePopup from './RenamePopup';
 import Loader from './Loader';
 
@@ -32,8 +34,8 @@ const SectionsList = () => {
   const [expandedSections, setExpandedSections] = useState<{
     [key: string]: boolean;
   }>(() => {
-    const savedState = localStorage.getItem('expandedSections');
-    return savedState ? JSON.parse(savedState) : {};
+    const saved = loadState('expandedSections');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [currentName, setCurrentName] = useState('');
@@ -44,6 +46,7 @@ const SectionsList = () => {
   }>({ top: 0, left: 0 });
   const [isActivity, setIsActivity] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [sortFailed, setSortFailed] = useState(false);
   const sections = useSelector((state: RootState) => state.sections.sections);
   const selectedSectionId = useSelector(
     (state: RootState) => state.sections.selectedSection
@@ -165,52 +168,39 @@ const SectionsList = () => {
   const toggleSection = useCallback((sectionId: string) => {
     setExpandedSections((prev) => {
       const newState = { ...prev, [sectionId]: !prev[sectionId] };
-      localStorage.setItem('expandedSections', JSON.stringify(newState));
+      saveState('expandedSections', newState);
       return newState;
     });
   }, []);
 
   const onDragEnd = useCallback(
-    (result: DropResult) => {
+    async (result: DropResult) => {
       if (!result.destination) return;
       const { source, destination } = result;
-
-      if (
-        source.droppableId === 'sections' &&
-        destination.droppableId === 'sections'
-      ) {
-        dispatch(
-          moveSection({ fromIndex: source.index, toIndex: destination.index })
-        );
-
-        const newSections = Array.from(sections);
-        const [removed] = newSections.splice(source.index, 1);
-        newSections.splice(destination.index, 0, removed);
-        dispatch(updateSectionOrder(newSections.map((section) => section._id)));
-      } else if (
-        source.droppableId !== destination.droppableId ||
-        source.index === destination.index
-      ) {
-        return;
-      } else {
-        const section = sections.find((s) => s._id === source.droppableId);
-        if (!section) return;
-        const newActivities = Array.from(section.activities);
-        const [removed] = newActivities.splice(source.index, 1);
-        newActivities.splice(destination.index, 0, removed);
-        dispatch(
-          moveActivity({
-            sectionId: source.droppableId,
-            fromIndex: source.index,
-            toIndex: destination.index,
-          })
-        );
-        dispatch(
-          updateActivityOrder({
-            sectionId: source.droppableId,
-            orderedActivities: newActivities.map((a) => a._id),
-          })
-        );
+      if (source.droppableId !== destination.droppableId || source.index === destination.index) return;
+      const positions = { fromIndex: source.index, toIndex: destination.index };
+      setSortFailed(false);
+      try {
+        if (source.droppableId === 'sections') {
+          if (source.index === 0 || destination.index === 0) return;
+          const orderedSections = sections.slice(1).map(({ _id }) => _id);
+          const [id] = orderedSections.splice(source.index - 1, 1);
+          orderedSections.splice(destination.index - 1, 0, id);
+          dispatch(moveSection(positions));
+          await dispatch(updateSectionOrder(orderedSections)).unwrap();
+        } else {
+          const sectionId = source.droppableId;
+          const section = sections.find(({ _id }) => _id === sectionId);
+          if (!section || sectionId === allActivitiesId) return;
+          const orderedActivities = section.activities.map(({ _id }) => _id);
+          const [id] = orderedActivities.splice(source.index, 1);
+          orderedActivities.splice(destination.index, 0, id);
+          dispatch(moveActivity({ sectionId, ...positions }));
+          await dispatch(updateActivityOrder({ sectionId, orderedActivities })).unwrap();
+        }
+      } catch {
+        setSortFailed(true);
+        void dispatch(fetchSections());
       }
     },
     [dispatch, sections]
@@ -226,6 +216,7 @@ const SectionsList = () => {
 
   return (
     <div className="relative w-full h-full">
+      {sortFailed && <p role="alert">{t('activitySaveFailed')}</p>}
       <DragDropContext onDragEnd={onDragEnd}>
         <Droppable droppableId="sections" type="SECTIONS">
           {(provided) => (

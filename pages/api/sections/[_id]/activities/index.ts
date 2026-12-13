@@ -1,32 +1,15 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import dbConnect from '../../../../../utils/dbConnect';
-import Section from '../../../../../models/Section';
-import { verifyJwt } from '../../../../../utils/auth';
+import { Types } from 'mongoose';
+import { ApiError, authenticatedApi } from '@/utils/api';
+import { activityLimit, nameFrom, ownedSection, publicSection } from '@/utils/sections';
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
-  await dbConnect();
+export const config = { api: { bodyParser: { sizeLimit: '4kb' } } };
 
-  const userId = verifyJwt(req);
-  if (!userId) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
+export default authenticatedApi(['POST'], async (req, res, user) => {
+  const name = nameFrom(req.body);
+  const section = await ownedSection(req.query._id, user);
+  if (section.activities.length >= activityLimit) throw new ApiError(409, 'Activity limit reached');
 
-  const { _id } = req.query;
-
-  if (req.method === 'POST') {
-    const { name } = req.body;
-    const section = await Section.findById(_id);
-    if (!section) {
-      return res.status(404).json({ message: 'Section not found' });
-    }
-    section.activities.push({ name });
-    await section.save();
-    res.status(201).json(section);
-  } else {
-    res.setHeader('Allow', ['POST']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+  section.activities.push({ _id: new Types.ObjectId(), name });
+  await section.save();
+  res.status(201).json(publicSection(section));
+});
